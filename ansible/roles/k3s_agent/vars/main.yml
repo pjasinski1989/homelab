@@ -1,0 +1,1 @@
+server: "{{ hostvars[groups['servers'][0]] }}"

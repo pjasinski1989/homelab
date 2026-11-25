@@ -1,0 +1,107 @@
+- name: Passwordless sudo for the Ansible user
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/ansible
+    mode: '0440'
+    content: "{{ lookup('config', 'DEFAULT_REMOTE_USER') }} ALL=(ALL) NOPASSWD:ALL\n"
+    validate: visudo -cf %s
+
+- name: Use router DNS so LAN hostnames resolve
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/dns.conf
+    mode: '0644'
+    content: |
+      [global-dns-domain-*]
+      servers={{ ansible_default_ipv4.gateway }}
+  register: dns_result
+
+- name: Reload NetworkManager
+  ansible.builtin.systemd:
+    name: NetworkManager
+    state: reloaded
+  when: dns_result.changed
+
+- name: Enable cgroups
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/cmdline.txt
+    regexp: '^((?!.*{{ item }}).+)$'
+    line: '\1 {{ item }}'
+    backrefs: true
+  loop:
+    - cgroup_enable=cpuset
+    - cgroup_enable=memory
+    - cgroup_memory=1
+  notify: Reboot
+
+- name: PCIe Gen 3 for the NVMe (~450 → ~800+ MB/s, not officially supported)
+  ansible.builtin.lineinfile:
+    path: /boot/firmware/config.txt
+    line: dtparam=pciex1_gen=3
+    insertafter: '^\[all\]'
+  notify: Reboot
+
+- name: Wipe a used NVMe (only with -e wipe_nvme=true; erases everything on it)
+  ansible.builtin.command: wipefs --all /dev/nvme0n1
+  when:
+    - wipe_nvme | default(false) | bool
+    - "'nvme0n1' in ansible_facts['devices']"
+    - ansible_facts['devices']['nvme0n1']['partitions'] != {} # never the data disk, it has no partitions
+  register: wipe_result
+
+- name: Format NVMe drive if unpartitioned and unformatted
+  community.general.filesystem:
+    dev: /dev/nvme0n1
+    fstype: ext4
+    opts: -L data
+  when:
+    - "'nvme0n1' in ansible_facts['devices']"
+    - ansible_facts['devices']['nvme0n1']['partitions'] == {} or wipe_result is changed
+
+- name: Mount NVMe drive
+  ansible.posix.mount:
+    path: /mnt/data
+    src: LABEL=data
+    fstype: ext4
+    opts: defaults,noatime,nofail
+    state: mounted
+
+- name: Fail if NVMe isn't mounted
+  ansible.builtin.command: findmnt /mnt/data
+  changed_when: false
+
+- name: Install unattended-upgrades
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Run apt update and unattended upgrades daily
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    mode: '0644'
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Also upgrade Raspberry Pi packages (kernel, firmware)
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/51unattended-upgrades-rpi
+    mode: '0644'
+    content: |
+      Unattended-Upgrade::Origins-Pattern {
+        "origin=Raspberry Pi Foundation,codename=${distro_codename}";
+      };
+
+- name: Install Longhorn requirements
+  ansible.builtin.apt:
+    name: [open-iscsi, nfs-common]
+
+- name: Start iSCSI daemon
+  ansible.builtin.systemd:
+    name: iscsid
+    state: started
+    enabled: true
+
+- name: Load iSCSI kernel module at boot
+  community.general.modprobe:
+    name: iscsi_tcp
+    persistent: present

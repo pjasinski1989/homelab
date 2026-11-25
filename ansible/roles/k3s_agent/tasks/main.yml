@@ -1,0 +1,24 @@
+- name: Create k3s config folder
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    mode: '0755'
+
+- name: Put k3s data and kubelet state on NVMe
+  ansible.builtin.copy:
+    dest: /etc/rancher/k3s/config.yaml
+    mode: '0644'
+    content: |
+      data-dir: /mnt/data/k3s
+      kubelet-arg:
+        - "root-dir=/mnt/data/kubelet"
+  notify: Restart k3s-agent
+
+- name: Install K3s agent
+  ansible.builtin.shell: curl -sfL https://get.k3s.io | sh -
+  args:
+    creates: /usr/local/bin/k3s
+  environment:
+    INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+    K3S_URL: "https://{{ server.ansible_hostname }}:6443"
+    K3S_TOKEN: "{{ server.k3s_token.content | b64decode | trim }}"
