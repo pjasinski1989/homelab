@@ -53,6 +53,12 @@ spec:
             regex: (etcd_request_duration_seconds|apiserver_watch_events_dispatch_duration_seconds|apiserver_watch_list_duration_seconds|apiserver_storage_list_duration_seconds|apiserver_request_body_size_bytes|apiserver_watch_cache_read_wait_seconds|apiserver_watch_cache_initialization_duration_seconds|apiserver_response_sizes|apiserver_watch_events_sizes)_bucket
     alertmanager:
       alertmanagerSpec:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 128Mi
         storage:
           volumeClaimTemplate:
             spec:
@@ -127,6 +133,7 @@ spec:
         retentionSize: 16GB # 20Gi volume; oldest blocks go first if it gets full
         resources:
           requests:
+            cpu: 100m
             memory: 1Gi
           limits:
             memory: 1536Mi
