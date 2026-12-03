@@ -36,8 +36,21 @@ spec:
         delete_request_store: filesystem
     singleBinary:
       replicas: 1
+      resources:
+        requests:
+          cpu: 50m
+          memory: 192Mi
+        limits:
+          memory: 512Mi
       persistence:
         size: 5Gi
+    sidecar:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 96Mi
+        limits:
+          memory: 192Mi
     # SimpleScalable components, caches and extras: off
     read:
       replicas: 0
