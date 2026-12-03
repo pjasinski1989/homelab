@@ -44,13 +44,9 @@ spec:
           memory: 512Mi
       persistence:
         size: 5Gi
-    sidecar:
-      resources:
-        requests:
-          cpu: 10m
-          memory: 96Mi
-        limits:
-          memory: 192Mi
+    sidecar: # loads alert rules from ConfigMaps, there are none
+      rules:
+        enabled: false
     # SimpleScalable components, caches and extras: off
     read:
       replicas: 0
