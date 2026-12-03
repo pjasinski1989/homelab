@@ -72,3 +72,7 @@ spec:
               url = "http://loki:3100/loki/api/v1/push"
             }
           }
+    configReloader:
+      resources:
+        limits:
+          memory: 96Mi # chart default request: 10m, 50Mi
